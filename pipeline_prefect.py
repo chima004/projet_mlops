@@ -1,5 +1,7 @@
 import argparse
 import subprocess
+import sys
+
 from prefect import flow, task
 import main
 
@@ -64,6 +66,29 @@ def evaluate_task(model, X_test, y_test):
     return main.evaluate_model(model, X_test, y_test)
 
 
+# Nouvelle tache : lancement de FastAPI
+@task(name="Lancement de FastAPI")
+def api_task():
+    with open("uvicorn.log", "a") as log_file:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "app:app",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "8000",
+            ],
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+    print(f"FastAPI lance avec PID : {process.pid}")
+
+
 @flow(name="code")
 def code_flow():
     format_task()
@@ -95,11 +120,21 @@ def evaluate_flow():
     evaluate_task(model, X_test, y_test)
 
 
+# Nouveau flow : API
+@flow(name="api")
+def api_flow():
+    api_task()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+
     parser.add_argument(
-        "--flow", choices=["all", "entrainement", "evaluate", "code"], required=True
+        "--flow",
+        choices=["all", "entrainement", "evaluate", "code", "api"],
+        required=True,
     )
+
     args = parser.parse_args()
 
     if args.flow == "all":
@@ -110,3 +145,5 @@ if __name__ == "__main__":
         evaluate_flow()
     elif args.flow == "code":
         code_flow()
+    elif args.flow == "api":
+        api_flow()
